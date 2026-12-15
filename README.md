@@ -1,6 +1,17 @@
 # JexAi — Aircraft Surface Defect Detection System
 
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![C#](https://img.shields.io/badge/C%23-14.0-239120?logo=csharp)](https://learn.microsoft.com/dotnet/csharp/)
+[![WPF](https://img.shields.io/badge/UI-WPF-0078D4?logo=windows)](https://learn.microsoft.com/dotnet/desktop/wpf/)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX_Runtime-1.32.0-005CED?logo=onnx)](https://onnxruntime.ai/)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![YOLOv11s](https://img.shields.io/badge/Model-YOLOv11s-111111?logo=pytorch&logoColor=EE4C2C)](https://github.com/ultralytics/ultralytics)
+[![Build](https://github.com/Jexoch/JexAi/actions/workflows/build.yml/badge.svg)](https://github.com/Jexoch/JexAi/actions/workflows/build.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
 **JexAi** is an academic desktop application for detecting five structural and surface defect classes on aircraft skin imagery using object detection. The model is trained in Python (PyTorch / Ultralytics YOLOv11), exported to static ONNX (opset 17), and executed on CPU inside a C# / .NET 10 WPF application using `Microsoft.ML.OnnxRuntime` and `SixLabors.ImageSharp` with zero Python or GPU runtime dependencies.
+
+> **Status:** Academic school engineering project, not affiliated with any commercial entity. No automated unit test suite is included yet, and the model has **not** been validated or certified for real aviation maintenance or airworthiness decisions.
 
 ---
 
@@ -68,6 +79,9 @@ Training started with a lightweight baseline (`yolo11n`) followed by a higher-ca
 
 ```text
 JexAi/
+├── .github/
+│   └── workflows/
+│       └── build.yml                     # GitHub Actions CI build workflow (windows-latest)
 ├── JexAi.slnx                          # .NET solution file
 ├── ml/                                   # Python training, audit, and ONNX export scripts
 │   ├── audit_dataset.py                  # Dataset split/class distribution audit
@@ -132,3 +146,24 @@ dotnet publish src/JexAi.App/JexAi.App.csproj -c Release -r win-x64 --self-conta
 
 - **`JexAi.exe` (`106.22 MB`):** Standalone portable single-file executable embedding `jexai_yolo11s.onnx` and all .NET/ONNX Runtime dependencies.
 - **`JexAi-Setup.exe` (`168.18 MB`):** Zero-admin Windows installer placing the app in `%LocalAppData%\Programs\JexAi` and creating Desktop plus Start Menu (`JexAi` and `Uninstall JexAi`) shortcuts. Uninstalling via Start Menu, Windows Settings → Apps (`JexAi.exe --uninstall`), or `JexAi-Setup.exe` removes `%LocalAppData%\Programs\JexAi`, `%LocalAppData%\JexAi`, `%TEMP%\.net\JexAi`, `%TEMP%\.net\JexAi-Setup`, shortcuts, and the HKCU uninstall registry key without leaving leftovers.
+
+---
+
+## Roadmap
+
+- [x] Dataset audit across 6,785 images and 5 aircraft surface defect classes
+- [x] Baseline (`yolo11n`) to final (`yolo11s`) training and static ONNX opset 17 export
+- [x] Pure C# inference core (`YoloPreProcessor` letterbox/NCHW, `YoloPostProcessor` IoU/NMS, `AircraftDefectScanner`)
+- [x] English WPF desktop UI with 2D non-overlapping box labels, click-to-inspect details, and Dark/Light monochrome themes
+- [x] Single-file portable `JexAi.exe` and zero-leftover `JexAi-Setup.exe` / `--uninstall` package
+- [x] GitHub Actions CI build workflow
+- [ ] Automated unit and parity test suite (`xUnit`/`NUnit`)
+- [ ] Optional bilinear resampler in `YoloPreProcessor` for closer Python ONNX parity
+- [ ] Defect-free (`empty`) negative training samples and class-balanced retraining for `paint-off` / `scratch`
+- [ ] Batch folder inspection and JSON/CSV report export
+
+---
+
+## License
+
+Licensed under the [GNU Affero General Public License v3.0](LICENSE).
