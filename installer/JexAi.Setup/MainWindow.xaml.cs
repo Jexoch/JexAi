@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
@@ -11,9 +13,16 @@ namespace JexAi.Setup;
 public partial class MainWindow : Window
 {
     private const string AppName = "JexAi";
-    private const string AppVersion = "1.0.0";
+    private const string AppVersion = "1.0.1";
     private const string ExeName = "JexAi.exe";
+    private const string AppDescription = "JexAi - Aircraft Surface Defect Detection";
     private const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\JexAi";
+    private const string AppPathsRegKey = @"Software\Microsoft\Windows\CurrentVersion\App Paths\JexAi.exe";
+
+    private const uint SHCNE_UPDATEDIR = 0x00001000;
+    private const uint SHCNE_ASSOCCHANGED = 0x08000000;
+    private const uint SHCNF_IDLIST = 0x0000;
+    private const uint SHCNF_PATHW = 0x0005;
 
     private readonly string _installDir;
     private readonly string _installedExePath;
@@ -56,9 +65,18 @@ public partial class MainWindow : Window
         try
         {
             string tempNetSetup = Path.Combine(Path.GetTempPath(), ".net", "JexAi-Setup");
-            Process.Start(new ProcessStartInfo(
-                "cmd.exe",
-                $"/c ping 127.0.0.1 -n 3 > nul & if exist \"{tempNetSetup}\" rd /s /q \"{tempNetSetup}\"")
+            if (!Directory.Exists(tempNetSetup))
+            {
+                return;
+            }
+
+            string cleanupCmd =
+                $"/c for /L %i in (1,1,10) do (" +
+                $"ping 127.0.0.1 -n 2 > nul & " +
+                $"if exist \"{tempNetSetup}\" rd /s /q \"{tempNetSetup}\" & " +
+                $"if not exist \"{tempNetSetup}\" exit /b 0)";
+
+            Process.Start(new ProcessStartInfo("cmd.exe", cleanupCmd)
             {
                 CreateNoWindow = true,
                 UseShellExecute = false
@@ -86,9 +104,46 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool IsProperlyInstalled()
+    {
+        if (!File.Exists(_installedExePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (new FileInfo(_installedExePath).Length <= 0)
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+
+        using RegistryKey? uninstallKey = Registry.CurrentUser.OpenSubKey(UninstallRegKey);
+        if (uninstallKey is null)
+        {
+            return false;
+        }
+
+        string? uninstallString = uninstallKey.GetValue("UninstallString") as string;
+        string? installLocation = uninstallKey.GetValue("InstallLocation") as string;
+        if (string.IsNullOrWhiteSpace(uninstallString) || string.IsNullOrWhiteSpace(installLocation))
+        {
+            return false;
+        }
+
+        string expectedDir = Path.TrimEndingDirectorySeparator(_installDir.Trim());
+        string actualDir = Path.TrimEndingDirectorySeparator(installLocation.Trim());
+        return string.Equals(actualDir, expectedDir, StringComparison.OrdinalIgnoreCase);
+    }
+
     private void RefreshInstalledState()
     {
-        bool isInstalled = File.Exists(_installedExePath);
+        bool isInstalled = IsProperlyInstalled();
         InstallButton.Content = isInstalled ? "Reinstall / Update" : "Install";
         UninstallButton.Visibility = isInstalled ? Visibility.Visible : Visibility.Collapsed;
         StatusText.Text = isInstalled
@@ -104,7 +159,6 @@ public partial class MainWindow : Window
         CancelOrCloseButton.IsEnabled = !busy;
         CloseButton.IsEnabled = !busy;
         DesktopShortcutCheck.IsEnabled = !busy;
-        StartMenuShortcutCheck.IsEnabled = !busy;
         LaunchAfterInstallCheck.IsEnabled = !busy;
 
         StatusText.Text = statusMessage;
@@ -123,7 +177,6 @@ public partial class MainWindow : Window
         }
 
         bool createDesktop = DesktopShortcutCheck.IsChecked == true;
-        bool createStartMenu = StartMenuShortcutCheck.IsChecked == true;
         bool launchAfter = LaunchAfterInstallCheck.IsChecked == true;
 
         SetBusy(true, "Extracting application package...", indeterminate: true);
@@ -132,7 +185,13 @@ public partial class MainWindow : Window
         {
             await Task.Run(() =>
             {
+                bool wasProperlyInstalled = IsProperlyInstalled();
                 TerminateRunningInstances();
+
+                if (!wasProperlyInstalled)
+                {
+                    CleanupStaleInstallationArtifacts();
+                }
 
                 Directory.CreateDirectory(_installDir);
                 using Stream? payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(ExeName);
@@ -161,26 +220,26 @@ public partial class MainWindow : Window
                         _desktopShortcutPath,
                         _installedExePath,
                         _installDir,
-                        description: "JexAi — Aircraft Surface Defect Detection");
+                        description: AppDescription);
                 }
 
-                if (createStartMenu)
-                {
-                    Directory.CreateDirectory(_startMenuFolder);
-                    CreateShortcut(
-                        _startMenuAppShortcutPath,
-                        _installedExePath,
-                        _installDir,
-                        description: "JexAi — Aircraft Surface Defect Detection");
-                    CreateShortcut(
-                        _startMenuUninstallShortcutPath,
-                        _installedExePath,
-                        _installDir,
-                        arguments: "--uninstall",
-                        description: "Uninstall JexAi");
-                }
+                // Always register Start Menu shortcuts so Windows Search finds JexAi even without a Desktop shortcut
+                Directory.CreateDirectory(_startMenuFolder);
+                CreateShortcut(
+                    _startMenuAppShortcutPath,
+                    _installedExePath,
+                    _installDir,
+                    description: AppDescription);
+                CreateShortcut(
+                    _startMenuUninstallShortcutPath,
+                    _installedExePath,
+                    _installDir,
+                    arguments: "--uninstall",
+                    description: "Uninstall JexAi");
 
                 WriteUninstallRegistryEntry(fileSizeBytes);
+                WriteAppPathsRegistryEntry();
+                NotifyShellAfterInstall();
             });
 
             if (launchAfter)
@@ -239,41 +298,24 @@ public partial class MainWindow : Window
             {
                 TerminateRunningInstances();
 
-                if (File.Exists(_desktopShortcutPath))
-                {
-                    File.Delete(_desktopShortcutPath);
-                }
+                DeleteFileIfExists(_desktopShortcutPath);
+                DeleteDirectoryWithRetry(_startMenuFolder);
+                DeleteFileIfExists(_legacyStartMenuShortcutPath);
 
-                if (Directory.Exists(_startMenuFolder))
-                {
-                    Directory.Delete(_startMenuFolder, recursive: true);
-                }
-
-                if (File.Exists(_legacyStartMenuShortcutPath))
-                {
-                    File.Delete(_legacyStartMenuShortcutPath);
-                }
+                Registry.CurrentUser.DeleteSubKeyTree(UninstallRegKey, throwOnMissingSubKey: false);
+                Registry.CurrentUser.DeleteSubKeyTree(AppPathsRegKey, throwOnMissingSubKey: false);
 
                 string cacheDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     AppName);
-                if (Directory.Exists(cacheDir))
-                {
-                    Directory.Delete(cacheDir, recursive: true);
-                }
-
-                if (Directory.Exists(_installDir))
-                {
-                    Directory.Delete(_installDir, recursive: true);
-                }
-
                 string tempNetApp = Path.Combine(Path.GetTempPath(), ".net", AppName);
-                if (Directory.Exists(tempNetApp))
-                {
-                    Directory.Delete(tempNetApp, recursive: true);
-                }
 
-                Registry.CurrentUser.DeleteSubKeyTree(UninstallRegKey, throwOnMissingSubKey: false);
+                DeleteDirectoryWithRetry(cacheDir);
+                DeleteDirectoryWithRetry(_installDir);
+                DeleteDirectoryWithRetry(tempNetApp);
+
+                VerifyUninstallClean(cacheDir, tempNetApp);
+                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
             });
 
             SetBusy(false, "JexAi has been uninstalled.", indeterminate: false);
@@ -291,6 +333,99 @@ public partial class MainWindow : Window
                 "JexAi Setup Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+    }
+
+    private void CleanupStaleInstallationArtifacts()
+    {
+        DeleteFileIfExists(_desktopShortcutPath);
+        DeleteDirectoryWithRetry(_startMenuFolder);
+        DeleteFileIfExists(_legacyStartMenuShortcutPath);
+        DeleteFileIfExists(_installedExePath);
+
+        Registry.CurrentUser.DeleteSubKeyTree(UninstallRegKey, throwOnMissingSubKey: false);
+        Registry.CurrentUser.DeleteSubKeyTree(AppPathsRegKey, throwOnMissingSubKey: false);
+    }
+
+    private void VerifyUninstallClean(string cacheDir, string tempNetApp)
+    {
+        if (File.Exists(_desktopShortcutPath))
+        {
+            throw new IOException($"Leftover shortcut could not be removed: {_desktopShortcutPath}");
+        }
+        if (Directory.Exists(_startMenuFolder))
+        {
+            throw new IOException($"Leftover Start Menu folder could not be removed: {_startMenuFolder}");
+        }
+        if (File.Exists(_legacyStartMenuShortcutPath))
+        {
+            throw new IOException($"Leftover Start Menu shortcut could not be removed: {_legacyStartMenuShortcutPath}");
+        }
+        if (Directory.Exists(cacheDir))
+        {
+            throw new IOException($"Leftover application cache directory could not be removed: {cacheDir}");
+        }
+        if (Directory.Exists(_installDir))
+        {
+            throw new IOException($"Leftover installation directory could not be removed: {_installDir}");
+        }
+        if (Directory.Exists(tempNetApp))
+        {
+            throw new IOException($"Leftover runtime temp directory could not be removed: {tempNetApp}");
+        }
+
+        using RegistryKey? uninstallKey = Registry.CurrentUser.OpenSubKey(UninstallRegKey);
+        if (uninstallKey is not null)
+        {
+            throw new IOException($"Leftover registry key could not be removed: HKCU\\{UninstallRegKey}");
+        }
+
+        using RegistryKey? appPathsKey = Registry.CurrentUser.OpenSubKey(AppPathsRegKey);
+        if (appPathsKey is not null)
+        {
+            throw new IOException($"Leftover registry key could not be removed: HKCU\\{AppPathsRegKey}");
+        }
+    }
+
+    private static void DeleteFileIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static void DeleteDirectoryWithRetry(string path)
+    {
+        const int maxAttempts = 10;
+        const int retryDelayMs = 250;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            if (!Directory.Exists(path))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                if (!Directory.Exists(path))
+                {
+                    return;
+                }
+            }
+            catch (Exception) when (attempt < maxAttempts)
+            {
+                // Transient file locks from Explorer, Windows Search, or exiting processes
+            }
+
+            Thread.Sleep(retryDelayMs);
+        }
+
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
         }
     }
 
@@ -330,50 +465,58 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(dir);
         }
 
-        Type? shellType = Type.GetTypeFromProgID("WScript.Shell");
-        if (shellType is null)
+        Exception? threadException = null;
+        Thread staThread = new(() =>
         {
-            throw new InvalidOperationException("Windows Script Host shell is unavailable.");
-        }
-
-        object? shellObj = Activator.CreateInstance(shellType);
-        if (shellObj is null)
-        {
-            throw new InvalidOperationException("Failed to initialize Windows Script Host shell.");
-        }
-
-        try
-        {
-            dynamic shell = shellObj;
-            dynamic shortcut = shell.CreateShortcut(shortcutPath);
             try
             {
-                shortcut.TargetPath = targetPath;
-                shortcut.WorkingDirectory = workingDir;
-                shortcut.IconLocation = $"{targetPath},0";
-                if (!string.IsNullOrWhiteSpace(arguments))
-                {
-                    shortcut.Arguments = arguments;
-                }
-                if (!string.IsNullOrWhiteSpace(description))
-                {
-                    shortcut.Description = description;
-                }
-                shortcut.Save();
+                CreateShortcutCore(shortcutPath, targetPath, workingDir, arguments, description);
             }
-            finally
+            catch (Exception ex)
             {
-                if (Marshal.IsComObject(shortcut))
-                {
-                    Marshal.FinalReleaseComObject(shortcut);
-                }
+                threadException = ex;
             }
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join();
+
+        if (threadException is not null)
+        {
+            ExceptionDispatchInfo.Capture(threadException).Throw();
+        }
+    }
+
+    private static void CreateShortcutCore(
+        string shortcutPath,
+        string targetPath,
+        string workingDir,
+        string? arguments,
+        string? description)
+    {
+        IShellLinkW link = (IShellLinkW)new ShellLink();
+        try
+        {
+            link.SetPath(targetPath);
+            link.SetWorkingDirectory(workingDir);
+            link.SetIconLocation(targetPath, 0);
+            if (!string.IsNullOrWhiteSpace(arguments))
+            {
+                link.SetArguments(arguments);
+            }
+            if (!string.IsNullOrWhiteSpace(description))
+            {
+                link.SetDescription(description);
+            }
+
+            IPersistFile persistFile = (IPersistFile)link;
+            persistFile.Save(shortcutPath, fRemember: true);
         }
         finally
         {
-            if (Marshal.IsComObject(shellObj))
+            if (Marshal.IsComObject(link))
             {
-                Marshal.FinalReleaseComObject(shellObj);
+                Marshal.FinalReleaseComObject(link);
             }
         }
     }
@@ -390,5 +533,79 @@ public partial class MainWindow : Window
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         key.SetValue("EstimatedSize", (int)(fileSizeBytes / 1024), RegistryValueKind.DWord);
+    }
+
+    private void WriteAppPathsRegistryEntry()
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(AppPathsRegKey);
+        key.SetValue(string.Empty, _installedExePath);
+        key.SetValue("Path", _installDir);
+    }
+
+    private void NotifyShellAfterInstall()
+    {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+        SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW, _startMenuFolder, IntPtr.Zero);
+
+        string programsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        if (!string.IsNullOrWhiteSpace(programsFolder))
+        {
+            SHChangeNotifyPath(SHCNE_UPDATEDIR, SHCNF_PATHW, programsFolder, IntPtr.Zero);
+        }
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+    [DllImport("shell32.dll", EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotifyPath(
+        uint wEventId,
+        uint uFlags,
+        [MarshalAs(UnmanagedType.LPWStr)] string dwItem1,
+        IntPtr dwItem2);
+
+    [ComImport]
+    [Guid("00021401-0000-0000-C000-000000000046")]
+    private class ShellLink
+    {
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("000214F9-0000-0000-C000-000000000046")]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, int fFlags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cchMaxName);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cchMaxPath);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cchMaxPath);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+        void GetHotkey(out short pwHotkey);
+        void SetHotkey(short wHotkey);
+        void GetShowCmd(out int piShowCmd);
+        void SetShowCmd(int iShowCmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cchIconPath, out int piIcon);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, int dwReserved);
+        void Resolve(IntPtr hwnd, int fFlags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("0000010B-0000-0000-C000-000000000046")]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid pClassID);
+        [PreserveSig]
+        int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
     }
 }

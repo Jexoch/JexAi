@@ -57,7 +57,7 @@
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="Version 1.0.0  ·  Aircraft Surface Defect Inspection"
+                        <TextBlock Text="Version 1.0.1  ·  Aircraft Surface Defect Inspection"
                                    FontSize="12"
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    Margin="0,2,0,0" />
@@ -109,9 +109,10 @@
                     <CheckBox x:Name="DesktopShortcutCheck"
                               Content="Create Desktop shortcut"
                               IsChecked="True" />
-                    <CheckBox x:Name="StartMenuShortcutCheck"
-                              Content="Create Start Menu shortcut"
-                              IsChecked="True" />
+                    <TextBlock Text="Start Menu and Windows Search entry is registered automatically."
+                               FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               Margin="0,2,0,8" />
                     <CheckBox x:Name="LaunchAfterInstallCheck"
                               Content="Launch JexAi after installation"
                               IsChecked="True"
