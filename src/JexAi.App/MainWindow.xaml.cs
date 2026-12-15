@@ -6,6 +6,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using JexAi.App.Models;
+using JexAi.App.Reporting;
+using JexAi.App.Services;
 using JexAi.Core.Inference;
 using JexAi.Core.Models;
 using JexAi.Core.Rendering;
@@ -61,13 +64,23 @@ public partial class MainWindow : Window
     }
 
     private readonly DefectAnnotator _annotator = new();
+    private readonly BatchInspectionService _batchService = new();
+    private readonly PdfReportGenerator _pdfGenerator = new();
     private readonly List<OverlayBoxVisual> _overlayBoxes = [];
 
     private AircraftDefectScanner? _scanner;
+    private TiledDefectScanner? _tiledScanner;
     private Image<Rgb24>? _currentImage;
     private DefectSummary? _currentSummary;
     private string? _currentFilePath;
+    private bool _lastUsedTiling;
+    private int _lastTileCount = 1;
+    private BatchInspectionReport? _currentBatchReport;
+    private List<BatchItemViewModel> _allBatchItems = [];
+    private BatchFilterMode _currentBatchFilter = BatchFilterMode.All;
+    private CancellationTokenSource? _batchCts;
     private bool _isBusy;
+    private bool _suppressBatchSelectionChanged;
     private bool _isDarkTheme = true;
 
     public MainWindow()
@@ -129,6 +142,7 @@ public partial class MainWindow : Window
             SetBrush("TextMutedBrush", "#71717A");
             SetBrush("AccentBrush", "#E4E4E7");
             SetBrush("AccentSubtleBrush", "#1F1F23");
+            SetBrush("BrandLogoBrush", "#F4F4F5");
             SetBrush("PrimaryButtonBrush", "#F4F4F5");
             SetBrush("PrimaryButtonForegroundBrush", "#0C0C0E");
             SetBrush("PrimaryButtonHoverBrush", "#FFFFFF");
@@ -136,6 +150,7 @@ public partial class MainWindow : Window
             SetBrush("SecondaryButtonBrush", "#1C1C1F");
             SetBrush("SecondaryButtonHoverBrush", "#27272A");
             SetBrush("SecondaryButtonPressedBrush", "#323236");
+            SetBrush("SecondaryButtonHoverBorderBrush", "#52525B");
             SetBrush("PassBackgroundBrush", "#112218");
             SetBrush("PassBorderBrush", "#22683F");
             SetBrush("PassForegroundBrush", "#86EFAC");
@@ -157,42 +172,44 @@ public partial class MainWindow : Window
         }
         else
         {
-            SetBrush("AppBackgroundBrush", "#F2F2F5");
-            SetBrush("CanvasBackdropBrush", "#E8E8EE");
+            SetBrush("AppBackgroundBrush", "#EAF0F8");
+            SetBrush("CanvasBackdropBrush", "#E2EAF4");
             SetBrush("SurfaceBrush", "#FFFFFF");
-            SetBrush("SurfaceElevatedBrush", "#F4F4F7");
-            SetBrush("CardBrush", "#FAFAFC");
-            SetBrush("InsetTileBrush", "#F4F4F7");
-            SetBrush("BorderSubtleBrush", "#D4D4DC");
-            SetBrush("BorderStrongBrush", "#A1A1AA");
-            SetBrush("ListItemBorderBrush", "#D4D4DC");
-            SetBrush("TextPrimaryBrush", "#09090B");
-            SetBrush("TextSecondaryBrush", "#3F3F46");
-            SetBrush("TextMutedBrush", "#52525B");
-            SetBrush("AccentBrush", "#18181B");
-            SetBrush("AccentSubtleBrush", "#ECECF0");
-            SetBrush("PrimaryButtonBrush", "#111114");
+            SetBrush("SurfaceElevatedBrush", "#EFF6FF");
+            SetBrush("CardBrush", "#F4F7FC");
+            SetBrush("InsetTileBrush", "#EBF1F9");
+            SetBrush("BorderSubtleBrush", "#CBD5E1");
+            SetBrush("BorderStrongBrush", "#94A3B8");
+            SetBrush("ListItemBorderBrush", "#CBD5E1");
+            SetBrush("TextPrimaryBrush", "#0F172A");
+            SetBrush("TextSecondaryBrush", "#334155");
+            SetBrush("TextMutedBrush", "#64748B");
+            SetBrush("AccentBrush", "#1D4ED8");
+            SetBrush("AccentSubtleBrush", "#DBEAFE");
+            SetBrush("BrandLogoBrush", "#1D4ED8");
+            SetBrush("PrimaryButtonBrush", "#1D4ED8");
             SetBrush("PrimaryButtonForegroundBrush", "#FFFFFF");
-            SetBrush("PrimaryButtonHoverBrush", "#27272A");
-            SetBrush("PrimaryButtonPressedBrush", "#000000");
-            SetBrush("SecondaryButtonBrush", "#FFFFFF");
-            SetBrush("SecondaryButtonHoverBrush", "#EAEAEF");
-            SetBrush("SecondaryButtonPressedBrush", "#DCDCE2");
-            SetBrush("PassBackgroundBrush", "#E6F7ED");
+            SetBrush("PrimaryButtonHoverBrush", "#1E40AF");
+            SetBrush("PrimaryButtonPressedBrush", "#1E3A8A");
+            SetBrush("SecondaryButtonBrush", "#F8FAFC");
+            SetBrush("SecondaryButtonHoverBrush", "#EFF6FF");
+            SetBrush("SecondaryButtonPressedBrush", "#DBEAFE");
+            SetBrush("SecondaryButtonHoverBorderBrush", "#3B82F6");
+            SetBrush("PassBackgroundBrush", "#DCFCE7");
             SetBrush("PassBorderBrush", "#15803D");
             SetBrush("PassForegroundBrush", "#14532D");
             SetBrush("AlertBackgroundBrush", "#FEE2E2");
             SetBrush("AlertBorderBrush", "#DC2626");
-            SetBrush("AlertForegroundBrush", "#7F1D1D");
-            SetBrush("LoadingBackdropBrush", "#D8FFFFFF");
-            SetBrush("ListItemHoverBrush", "#EFEFF4");
-            SetBrush("ListItemSelectedBrush", "#E4E4EC");
-            SetBrush("ListItemSelectedBorderBrush", "#111114");
-            SetBrush("WindowControlHoverBrush", "#E4E4EA");
-            SetBrush("WindowControlPressedBrush", "#D4D4DC");
-            SetBrush("ScrollBarThumbBrush", "#B4B4BE");
-            SetBrush("ScrollBarThumbHoverBrush", "#71717A");
-            res["PrecisionGridBrush"] = CreatePrecisionGridBrush("#EAEAEF", "#CECED6");
+            SetBrush("AlertForegroundBrush", "#991B1B");
+            SetBrush("LoadingBackdropBrush", "#D9EAF0F8");
+            SetBrush("ListItemHoverBrush", "#EFF6FF");
+            SetBrush("ListItemSelectedBrush", "#DBEAFE");
+            SetBrush("ListItemSelectedBorderBrush", "#1D4ED8");
+            SetBrush("WindowControlHoverBrush", "#E2E8F0");
+            SetBrush("WindowControlPressedBrush", "#CBD5E1");
+            SetBrush("ScrollBarThumbBrush", "#94A3B8");
+            SetBrush("ScrollBarThumbHoverBrush", "#2563EB");
+            res["PrecisionGridBrush"] = CreatePrecisionGridBrush("#E4ECF6", "#B8C8DE");
 
             ThemeIconPath.Data = (Geometry)FindResource("IconMoon");
             ThemeToggleButton.ToolTip = "Switch to Dark Theme";
@@ -250,11 +267,26 @@ public partial class MainWindow : Window
     {
         base.OnClosed(e);
 
+        try
+        {
+            _batchCts?.Cancel();
+        }
+        catch
+        {
+            // Ignore cancellation errors during shutdown
+        }
+        finally
+        {
+            _batchCts?.Dispose();
+            _batchCts = null;
+        }
+
         _currentImage?.Dispose();
         _currentImage = null;
 
         _scanner?.Dispose();
         _scanner = null;
+        _tiledScanner = null;
     }
 
     private async void LoadPhotoButton_Click(object sender, RoutedEventArgs e)
@@ -276,7 +308,348 @@ public partial class MainWindow : Window
             return;
         }
 
-        await RunInspectionAsync(dialog.FileName);
+        await RunInspectionAsync(dialog.FileName, clearBatchMode: true);
+    }
+
+    private async void DeepScanToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _isBusy || _currentBatchReport is not null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_currentFilePath) || !File.Exists(_currentFilePath))
+        {
+            return;
+        }
+
+        await RunInspectionAsync(_currentFilePath, clearBatchMode: false);
+    }
+
+    private async void ScanFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select Folder of Aircraft Surface Photos",
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
+        {
+            return;
+        }
+
+        string folderPath = dialog.FolderName;
+        IReadOnlyList<string> supportedFiles = BatchInspectionService.EnumerateSupportedImages(folderPath);
+        if (supportedFiles.Count == 0)
+        {
+            MessageBox.Show(
+                this,
+                "No supported image files (.jpg, .jpeg, .png, .bmp, .webp) were found in the selected folder.",
+                "No Images Found",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        _batchCts?.Dispose();
+        _batchCts = new CancellationTokenSource();
+        CancellationToken cancellationToken = _batchCts.Token;
+        bool useDeepScan = DeepScanToggle.IsChecked == true;
+
+        string initialMessage = _scanner is null
+            ? "Loading AI model for batch inspection..."
+            : $"Scanning folder (0/{supportedFiles.Count})...";
+
+        SetBusy(true, initialMessage, isBatchScan: true, subMessage: $"0 / {supportedFiles.Count} images");
+
+        var progress = new Progress<BatchScanProgress>(p =>
+        {
+            double pct = p.TotalCount > 0 ? (double)p.CompletedCount / p.TotalCount * 100.0 : 0.0;
+            LoadingProgressBar.IsIndeterminate = false;
+            LoadingProgressBar.Value = pct;
+            LoadingMessageText.Text = $"Scanning folder ({p.CompletedCount}/{p.TotalCount})...";
+            LoadingSubMessageText.Text = string.IsNullOrWhiteSpace(p.CurrentFileName)
+                ? string.Empty
+                : p.CurrentFileName;
+            LoadingSubMessageText.Visibility = string.IsNullOrWhiteSpace(p.CurrentFileName)
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        });
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _scanner ??= new AircraftDefectScanner(ResolveModelPath());
+            }, cancellationToken);
+
+            BatchInspectionReport report = await _batchService.ScanFolderAsync(
+                folderPath,
+                _scanner!,
+                useDeepScan,
+                progress,
+                cancellationToken);
+
+            if (report.Items.Count == 0)
+            {
+                MessageBox.Show(
+                    this,
+                    report.WasCancelled
+                        ? "Batch scan was cancelled before any image completed."
+                        : "No images were processed in the selected folder.",
+                    "Batch Scan",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            _currentBatchReport = report;
+            _allBatchItems = report.Items.Select(r => new BatchItemViewModel(r)).ToList();
+
+            string cancelledLabel = report.WasCancelled ? " (Cancelled)" : string.Empty;
+            string errorLabel = report.ErrorCount > 0 ? $" · {report.ErrorCount} err" : string.Empty;
+            BatchSummaryText.Text =
+                $"Batch{cancelledLabel}: {report.TotalImages} scanned · {report.InspectRequiredCount} issues · {report.PassCount} pass{errorLabel}";
+
+            BatchBarBorder.Visibility = Visibility.Visible;
+            _currentBatchFilter = BatchFilterMode.All;
+            BatchFilterAllButton.IsChecked = true;
+            RefreshBatchFilterList(preserveSelection: false);
+
+            BatchItemViewModel? initialItem =
+                _allBatchItems.FirstOrDefault(i => !i.IsError && i.HasDefects)
+                ?? _allBatchItems.FirstOrDefault(i => !i.IsError)
+                ?? _allBatchItems.FirstOrDefault();
+
+            if (initialItem is not null)
+            {
+                _suppressBatchSelectionChanged = true;
+                try
+                {
+                    BatchItemsListBox.SelectedItem = initialItem;
+                    BatchItemsListBox.ScrollIntoView(initialItem);
+                }
+                finally
+                {
+                    _suppressBatchSelectionChanged = false;
+                }
+
+                await DisplayBatchItemAsync(initialItem);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            MessageBox.Show(
+                this,
+                "Batch scan was cancelled before starting.",
+                "Batch Scan Cancelled",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (FileNotFoundException ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Required file not found:\n{ex.Message}\n\nPlease ensure models\\jexai_yolo11s.onnx exists in the application directory.",
+                "File Not Found",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"An error occurred during batch folder inspection:\n{ex.Message}",
+                "Batch Scan Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _batchCts?.Dispose();
+            _batchCts = null;
+            SetBusy(false);
+        }
+    }
+
+    private void CancelScanButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_batchCts is null || _batchCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        CancelScanButton.IsEnabled = false;
+        LoadingMessageText.Text = "Cancelling after current image...";
+        _batchCts.Cancel();
+    }
+
+    private void CloseBatchButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        ClearBatchViewState();
+        UpdateActionButtonsState();
+    }
+
+    private void BatchFilterButton_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || sender is not RadioButton rb || rb.Tag is not string modeTag)
+        {
+            return;
+        }
+
+        _currentBatchFilter = modeTag switch
+        {
+            "Issues" => BatchFilterMode.Issues,
+            "Pass" => BatchFilterMode.Pass,
+            _ => BatchFilterMode.All
+        };
+
+        RefreshBatchFilterList(preserveSelection: true);
+    }
+
+    private async void BatchItemsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressBatchSelectionChanged || _isBusy)
+        {
+            return;
+        }
+
+        if (BatchItemsListBox.SelectedItem is BatchItemViewModel item)
+        {
+            await DisplayBatchItemAsync(item);
+        }
+    }
+
+    private async void ExportPdfButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isBusy)
+        {
+            return;
+        }
+
+        if (_currentBatchReport is not null)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Batch PDF Inspection Report",
+                Filter = "PDF Report (*.pdf)|*.pdf",
+                FileName = $"JexAi_Batch_Report_{DateTime.Now:yyyyMMdd_HHmmss}.pdf",
+                DefaultExt = ".pdf",
+                AddExtension = true
+            };
+
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            SetBusy(true, "Generating batch PDF report...");
+
+            try
+            {
+                BatchInspectionReport report = _currentBatchReport;
+                string outputPath = dialog.FileName;
+
+                await Task.Run(() => _pdfGenerator.GenerateBatchReport(outputPath, report, includePassImages: false));
+
+                MessageBox.Show(
+                    this,
+                    $"Batch PDF inspection report saved successfully:\n{outputPath}",
+                    "PDF Exported",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    this,
+                    $"An error occurred while generating the PDF report:\n{ex.Message}",
+                    "PDF Export Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+
+            return;
+        }
+
+        if (_currentImage is null || _currentSummary is null)
+        {
+            return;
+        }
+
+        string baseName = string.IsNullOrWhiteSpace(_currentFilePath)
+            ? "jexai_inspection"
+            : Path.GetFileNameWithoutExtension(_currentFilePath);
+
+        var singleDialog = new SaveFileDialog
+        {
+            Title = "Export PDF Inspection Report",
+            Filter = "PDF Report (*.pdf)|*.pdf",
+            FileName = $"{baseName}_report.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true
+        };
+
+        if (singleDialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        SetBusy(true, "Generating PDF inspection report...");
+
+        try
+        {
+            Image<Rgb24> sourceImage = _currentImage;
+            DefectSummary summary = _currentSummary;
+            string imagePath = _currentFilePath ?? baseName;
+            string outputPath = singleDialog.FileName;
+            bool deepScanUsed = _lastUsedTiling;
+            int tileCount = _lastTileCount;
+
+            await Task.Run(() => _pdfGenerator.GenerateSingleReport(
+                outputPath,
+                imagePath,
+                sourceImage,
+                summary,
+                deepScanUsed,
+                tileCount));
+
+            MessageBox.Show(
+                this,
+                $"PDF inspection report saved successfully:\n{outputPath}",
+                "PDF Exported",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"An error occurred while generating the PDF report:\n{ex.Message}",
+                "PDF Export Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async void SaveAnnotatedButton_Click(object sender, RoutedEventArgs e)
@@ -340,11 +713,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunInspectionAsync(string filePath)
+    private async Task RunInspectionAsync(string filePath, bool clearBatchMode)
     {
+        bool useDeepScan = DeepScanToggle.IsChecked == true;
         string loadingText = _scanner is null
             ? "Loading AI model and analyzing image..."
-            : "Running surface defect analysis...";
+            : useDeepScan
+                ? "Running SAHI tiled surface analysis..."
+                : "Running surface defect analysis...";
 
         SetBusy(true, loadingText);
 
@@ -357,9 +733,25 @@ public partial class MainWindow : Window
                 Image<Rgb24> loadedImage = ImageSharpImage.Load<Rgb24>(filePath);
                 try
                 {
-                    DefectSummary summary = _scanner.Detect(loadedImage);
+                    DefectSummary summary;
+                    bool usedTiling = false;
+                    int tileCount = 1;
+
+                    if (useDeepScan)
+                    {
+                        _tiledScanner ??= new TiledDefectScanner(_scanner);
+                        TiledScanResult tiled = _tiledScanner.DetectTiled(loadedImage);
+                        summary = tiled.Summary;
+                        usedTiling = tiled.UsedTiling;
+                        tileCount = tiled.TileCount;
+                    }
+                    else
+                    {
+                        summary = _scanner.Detect(loadedImage);
+                    }
+
                     BitmapSource bitmap = ConvertToBitmapSource(loadedImage);
-                    return (Image: loadedImage, Summary: summary, Bitmap: bitmap);
+                    return (Image: loadedImage, Summary: summary, Bitmap: bitmap, UsedTiling: usedTiling, TileCount: tileCount);
                 }
                 catch
                 {
@@ -368,12 +760,19 @@ public partial class MainWindow : Window
                 }
             });
 
+            if (clearBatchMode)
+            {
+                ClearBatchViewState();
+            }
+
             _currentImage?.Dispose();
             _currentImage = result.Image;
             _currentSummary = result.Summary;
             _currentFilePath = filePath;
+            _lastUsedTiling = result.UsedTiling;
+            _lastTileCount = result.TileCount;
 
-            ApplyInspectionResult(result.Bitmap, result.Summary, filePath);
+            ApplyInspectionResult(result.Bitmap, result.Summary, filePath, result.UsedTiling, result.TileCount);
         }
         catch (FileNotFoundException ex)
         {
@@ -408,7 +807,143 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyInspectionResult(BitmapSource bitmap, DefectSummary summary, string filePath)
+    private async Task DisplayBatchItemAsync(BatchItemViewModel item)
+    {
+        BatchImageResult result = item.Result;
+
+        if (result.IsError || result.Summary is null)
+        {
+            _currentImage?.Dispose();
+            _currentImage = null;
+            _currentSummary = null;
+            _currentFilePath = result.FilePath;
+            _lastUsedTiling = false;
+            _lastTileCount = 1;
+
+            InspectionImage.Source = null;
+            OverlayCanvas.Children.Clear();
+            _overlayBoxes.Clear();
+            ImageViewportPanel.Visibility = Visibility.Collapsed;
+            EmptyStatePanel.Visibility = Visibility.Visible;
+
+            FileInfoText.Text = $"{result.FileName}  •  Error";
+            MetricsPanel.Visibility = Visibility.Collapsed;
+            SummaryIdleCard.Visibility = Visibility.Visible;
+            PassBannerCard.Visibility = Visibility.Collapsed;
+            ClassCountsItemsControl.Visibility = Visibility.Collapsed;
+            ClassCountsItemsControl.ItemsSource = null;
+            DefectsListBox.ItemsSource = null;
+            DefectListCountText.Text = "0 items";
+            UpdateDetailCard(null);
+            UpdateActionButtonsState();
+
+            MessageBox.Show(
+                this,
+                $"Could not inspect {result.FileName}:\n{result.ErrorMessage}",
+                "Image Inspection Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            string filePath = result.FilePath;
+            var loaded = await Task.Run(() =>
+            {
+                Image<Rgb24> image = ImageSharpImage.Load<Rgb24>(filePath);
+                try
+                {
+                    BitmapSource bitmap = ConvertToBitmapSource(image);
+                    return (Image: image, Bitmap: bitmap);
+                }
+                catch
+                {
+                    image.Dispose();
+                    throw;
+                }
+            });
+
+            _currentImage?.Dispose();
+            _currentImage = loaded.Image;
+            _currentSummary = result.Summary;
+            _currentFilePath = result.FilePath;
+            _lastUsedTiling = result.UsedTiling;
+            _lastTileCount = result.TileCount;
+
+            ApplyInspectionResult(loaded.Bitmap, result.Summary, result.FilePath, result.UsedTiling, result.TileCount);
+            UpdateActionButtonsState();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Could not display {result.FileName}:\n{ex.Message}",
+                "Display Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void RefreshBatchFilterList(bool preserveSelection)
+    {
+        string? selectedPath = preserveSelection
+            ? (BatchItemsListBox.SelectedItem as BatchItemViewModel)?.Result.FilePath ?? _currentFilePath
+            : null;
+
+        IEnumerable<BatchItemViewModel> filtered = _currentBatchFilter switch
+        {
+            BatchFilterMode.Issues => _allBatchItems.Where(i => !i.IsError && i.HasDefects),
+            BatchFilterMode.Pass => _allBatchItems.Where(i => !i.IsError && !i.HasDefects),
+            _ => _allBatchItems
+        };
+
+        var filteredList = filtered.ToList();
+
+        _suppressBatchSelectionChanged = true;
+        try
+        {
+            BatchItemsListBox.ItemsSource = filteredList;
+            if (!string.IsNullOrEmpty(selectedPath))
+            {
+                BatchItemViewModel? match = filteredList.FirstOrDefault(
+                    i => string.Equals(i.Result.FilePath, selectedPath, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    BatchItemsListBox.SelectedItem = match;
+                    BatchItemsListBox.ScrollIntoView(match);
+                }
+            }
+        }
+        finally
+        {
+            _suppressBatchSelectionChanged = false;
+        }
+    }
+
+    private void ClearBatchViewState()
+    {
+        _currentBatchReport = null;
+        _allBatchItems = [];
+        BatchBarBorder.Visibility = Visibility.Collapsed;
+
+        _suppressBatchSelectionChanged = true;
+        try
+        {
+            BatchItemsListBox.ItemsSource = null;
+        }
+        finally
+        {
+            _suppressBatchSelectionChanged = false;
+        }
+    }
+
+    private void ApplyInspectionResult(
+        BitmapSource bitmap,
+        DefectSummary summary,
+        string filePath,
+        bool usedTiling,
+        int tileCount)
     {
         // Update image stage to exact pixel dimensions so overlay coordinates match 1:1
         EmptyStatePanel.Visibility = Visibility.Collapsed;
@@ -422,24 +957,11 @@ public partial class MainWindow : Window
         FileInfoText.Text = $"{Path.GetFileName(filePath)}  •  {bitmap.PixelWidth} × {bitmap.PixelHeight} px";
         MetricsPanel.Visibility = Visibility.Visible;
         TotalDefectsText.Text = summary.TotalDefects.ToString(CultureInfo.InvariantCulture);
-        InferenceTimeText.Text = $"{summary.InferenceTimeMs:F0} ms";
+        InferenceTimeText.Text = usedTiling
+            ? $"{summary.InferenceTimeMs:F0} ms · SAHI ({tileCount})"
+            : $"{summary.InferenceTimeMs:F0} ms";
 
-        if (summary.HasDefects)
-        {
-            StatusBadgeBorder.Background = (Brush)FindResource("AlertBackgroundBrush");
-            StatusBadgeBorder.BorderBrush = (Brush)FindResource("AlertBorderBrush");
-            StatusDot.Fill = (Brush)FindResource("AlertBorderBrush");
-            StatusBadgeText.Foreground = (Brush)FindResource("AlertForegroundBrush");
-            StatusBadgeText.Text = summary.Status;
-        }
-        else
-        {
-            StatusBadgeBorder.Background = (Brush)FindResource("PassBackgroundBrush");
-            StatusBadgeBorder.BorderBrush = (Brush)FindResource("PassBorderBrush");
-            StatusDot.Fill = (Brush)FindResource("PassBorderBrush");
-            StatusBadgeText.Foreground = (Brush)FindResource("PassForegroundBrush");
-            StatusBadgeText.Text = summary.Status;
-        }
+        ApplyStatusBadge(summary);
 
         // Right sidebar summary (CountsByClass vs Pass state)
         SummaryIdleCard.Visibility = Visibility.Collapsed;
@@ -884,7 +1406,7 @@ public partial class MainWindow : Window
         DetailColorDot.Fill = item.ColorBrush;
         DetailTypeText.Text = $"{item.DisplayName} ({d.ClassName})";
 
-        DetailConfidenceText.Text = $"{confidencePercent.ToString("F1", CultureInfo.InvariantCulture)}% confidence";
+        DetailConfidenceText.Text = $"{confidencePercent.ToString("F1", CultureInfo.InvariantCulture)}%";
         DetailConfidenceBar.Value = confidencePercent;
         DetailConfidenceBar.Foreground = item.ColorBrush;
 
@@ -899,21 +1421,62 @@ public partial class MainWindow : Window
             d.Width, d.Height, d.Area);
     }
 
-    private void SetBusy(bool isBusy, string? message = null)
+    private void SetBusy(bool isBusy, string? message = null, bool isBatchScan = false, string? subMessage = null)
     {
         _isBusy = isBusy;
-        LoadPhotoButton.IsEnabled = !isBusy;
-        SaveAnnotatedButton.IsEnabled = !isBusy && _currentImage is not null && _currentSummary is not null;
+        UpdateActionButtonsState();
 
         if (isBusy)
         {
             LoadingMessageText.Text = message ?? "Processing...";
+
+            if (isBatchScan)
+            {
+                LoadingProgressBar.IsIndeterminate = false;
+                LoadingProgressBar.Value = 0;
+                LoadingSubMessageText.Text = subMessage ?? string.Empty;
+                LoadingSubMessageText.Visibility = string.IsNullOrWhiteSpace(subMessage)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+                CancelScanButton.IsEnabled = true;
+                CancelScanButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                LoadingProgressBar.IsIndeterminate = true;
+                LoadingSubMessageText.Text = string.Empty;
+                LoadingSubMessageText.Visibility = Visibility.Collapsed;
+                CancelScanButton.Visibility = Visibility.Collapsed;
+            }
+
             LoadingOverlay.Visibility = Visibility.Visible;
         }
         else
         {
+            LoadingProgressBar.IsIndeterminate = true;
+            LoadingSubMessageText.Text = string.Empty;
+            LoadingSubMessageText.Visibility = Visibility.Collapsed;
+            CancelScanButton.Visibility = Visibility.Collapsed;
             LoadingOverlay.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void UpdateActionButtonsState()
+    {
+        bool canInteract = !_isBusy;
+        bool hasImageAndSummary = _currentImage is not null && _currentSummary is not null;
+        bool canExportPdf = canInteract && (_currentBatchReport is not null || hasImageAndSummary);
+
+        LoadPhotoButton.IsEnabled = canInteract;
+        ScanFolderButton.IsEnabled = canInteract;
+        DeepScanToggle.IsEnabled = canInteract;
+        SaveAnnotatedButton.IsEnabled = canInteract && hasImageAndSummary;
+        ExportPdfButton.IsEnabled = canExportPdf;
+        BatchItemsListBox.IsEnabled = canInteract;
+        BatchFilterAllButton.IsEnabled = canInteract;
+        BatchFilterIssuesButton.IsEnabled = canInteract;
+        BatchFilterPassButton.IsEnabled = canInteract;
+        CloseBatchButton.IsEnabled = canInteract;
     }
 
     private static BitmapSource ConvertToBitmapSource(Image<Rgb24> image)
@@ -1000,6 +1563,34 @@ public partial class MainWindow : Window
         public string HeaderTitle => $"#{Index + 1}  {DisplayName}";
         public string Subtitle => $"{Detection.ClassName}  •  {Detection.Width:F0}×{Detection.Height:F0} px";
         public string ConfidenceShortText => $"{(Detection.Confidence * 100f).ToString("F1", CultureInfo.InvariantCulture)}%";
+    }
+
+    private enum BatchFilterMode
+    {
+        All,
+        Issues,
+        Pass
+    }
+
+    private sealed class BatchItemViewModel(BatchImageResult result)
+    {
+        public BatchImageResult Result { get; } = result;
+        public string FileName => Result.FileName;
+        public string FilePath => Result.FilePath;
+        public bool IsError => Result.IsError;
+        public bool HasDefects => Result.HasDefects;
+
+        public string MetaLine => Result.IsError
+            ? "Load error"
+            : Result.UsedTiling
+                ? $"{Result.ImageWidth}×{Result.ImageHeight} · SAHI"
+                : $"{Result.ImageWidth}×{Result.ImageHeight}";
+
+        public string BadgeText => Result.IsError
+            ? "Err"
+            : Result.TotalDefects > 0
+                ? Result.TotalDefects.ToString(CultureInfo.InvariantCulture)
+                : "Pass";
     }
 
     private sealed record OverlayBoxVisual(
