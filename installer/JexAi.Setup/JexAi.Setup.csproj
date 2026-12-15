@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>JexAi-Setup</AssemblyName>
+    <RootNamespace>JexAi.Setup</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>..\..\src\JexAi.App\Assets\jexai.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>JexAi Setup</Product>
+    <Company>JexAi</Company>
+    <Description>Installer for JexAi Aircraft Surface Defect Detection System</Description>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\src\JexAi.App\Assets\jexai.ico" Link="Assets\jexai.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\publish\portable\JexAi.exe"
+                      LogicalName="JexAi.exe"
+                      Condition="Exists('..\..\publish\portable\JexAi.exe')" />
+  </ItemGroup>
+
+</Project>

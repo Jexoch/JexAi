@@ -1,0 +1,36 @@
+# Datasets and ML training artifacts
+datasets/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.cache
+
+# Python and virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# .NET / C# build outputs
+bin/
+obj/
+publish/
+TestResults/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# IDE and OS files
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+GEMINI.md
+notes.md

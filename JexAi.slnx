@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/JexAi.App/JexAi.App.csproj" />
+  <Project Path="src/JexAi.Core/JexAi.Core.csproj" />
+</Solution>
