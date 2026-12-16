@@ -9,7 +9,7 @@
 [![Build](https://github.com/Jexoch/JexAi/actions/workflows/build.yml/badge.svg)](https://github.com/Jexoch/JexAi/actions/workflows/build.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-**JexAi** (`v2.1.0`) is an academic desktop application for detecting five structural and surface defect classes on aircraft skin imagery using object detection. The model is trained in Python (PyTorch / Ultralytics YOLOv11), exported to static ONNX (opset 17), and executed on CPU inside a C# / .NET 10 WPF application using `Microsoft.ML.OnnxRuntime`, `SixLabors.ImageSharp`, and `PDFsharp` (`6.1.1`) with zero Python or GPU runtime dependencies.
+**JexAi** (`v2.1.1`) is an academic desktop application for detecting five structural and surface defect classes on aircraft skin imagery using object detection. The model is trained in Python (PyTorch / Ultralytics YOLOv11), exported to static ONNX (opset 17), and executed on CPU inside a C# / .NET 10 WPF application using `Microsoft.ML.OnnxRuntime`, `SixLabors.ImageSharp`, and `PDFsharp` (`6.1.1`) with zero Python or GPU runtime dependencies.
 
 > **Status:** Academic school engineering project, not affiliated with any commercial entity. No automated unit test suite is included yet, and the model has **not** been validated or certified for real aviation maintenance or airworthiness decisions.
 
@@ -29,10 +29,10 @@ Ultralytics YOLOv11s Training  ───►  models/jexai_yolo11s.onnx  ──�
   - Single reused `InferenceSession` lifecycle via `Microsoft.ML.OnnxRuntime` (`1.32.0`, CPU).
   - Image loading, preprocessing, and box rendering via `SixLabors.ImageSharp` (`3.1.12`) and `SixLabors.ImageSharp.Drawing` (`2.1.*`).
   - Pure C# preprocessing (aspect-preserving letterbox resize, `(114, 114, 114)` gray padding, `0..1` normalization, `NCHW` tensor layout) and postprocessing (`[1, 9, 8400]` tensor decoding, inverse coordinate unscaling, confidence filtering, class-aware IoU, and NMS).
-- **Desktop UI & Application Services (`src/JexAi.App` — `net10.0-windows`, WPF):** English interface supporting single-image loading (`Add Photo`), asynchronous inference (`Task.Run`), 2D non-overlapping overlay labels, click-to-inspect defect details, and annotated image export (`Save Annotated`). No user-adjustable confidence slider is exposed; the core default thresholds (`conf = 0.298`, `iou = 0.45`) are used. Built with `OnnxRuntime`, `ImageSharp`, and MIT-licensed `PDFsharp` (`6.1.1`), the application modules (`src/JexAi.App/Models/`, `src/JexAi.App/Services/`, and `src/JexAi.App/Reporting/`) provide:
+- **Desktop UI & Application Services (`src/JexAi.App` — `net10.0-windows`, WPF):** English interface supporting single-image loading (`Add Photo`), asynchronous inference (`Task.Run`), 2D non-overlapping, edge-clamped labels across the interactive viewport, `Save Annotated` export, and PDF reports (via `AnnotatedImageRenderer`), plus click-to-inspect defect details. No user-adjustable confidence slider is exposed; the core default thresholds (`conf = 0.35`, `iou = 0.45`) are used. Built with `OnnxRuntime`, `ImageSharp`, and MIT-licensed `PDFsharp` (`6.1.1`), the application modules (`src/JexAi.App/Models/`, `src/JexAi.App/Services/`, and `src/JexAi.App/Reporting/`) provide:
   - **SAHI High-Resolution Tiled Scanning (`Deep Scan` via `JexAi.App.Services.TiledDefectScanner`):** For images with `max(width, height) >= 960 px`, slices the image into overlapping `640×640` tiles (`20%` overlap) plus an optional full-image pass, merges all candidates with `YoloPostProcessor.ApplyNms`, and suppresses nested duplicate boxes of the same class via same-class containment filtering. Images smaller than `960 px` run a single standard pass.
   - **Asynchronous Batch Folder Inspection (`Scan Folder` via `JexAi.App.Services.BatchInspectionService`):** Scans `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.webp` images in a folder asynchronously with per-file progress tracking, cancellation support, per-file error handling, and an interactive filmstrip drawer supporting `All / Issues / Pass` filtering.
-  - **Engineering PDF Inspection Report Export (`Export PDF` via `JexAi.App.Reporting.PdfReportGenerator`):** Generates monochrome A4 inspection reports using MIT-licensed `PDFsharp` (`6.1.1`) for both single-image inspections and batch folder runs, including executive metrics, class breakdowns, embedded annotated imagery, and paginated defect tables.
+  - **Engineering PDF Inspection Report Export (`Export PDF` via `JexAi.App.Reporting.PdfReportGenerator`):** Generates monochrome A4 inspection reports using MIT-licensed `PDFsharp` (`6.1.1`) for both single-image inspections and batch folder runs, including executive metrics, class breakdowns, embedded annotated imagery (2D non-overlapping, edge-clamped labels via `AnnotatedImageRenderer`), and paginated defect tables.
 - **Installer & Uninstaller (`installer/JexAi.Setup`):** Per-user WPF setup wizard installing to `%LocalAppData%\Programs\JexAi` without administrator privileges, optionally creating a Desktop shortcut, automatically registering Start Menu (`JexAi` and `Uninstall JexAi`) shortcuts, `HKCU\...\App Paths\JexAi.exe`, and Windows Search notifications (`SHChangeNotify`), registering Windows Settings → Apps uninstall support (`--uninstall`), and performing verified zero-leftover removal of all shortcuts, caches, `%TEMP%\.net\JexAi*` extraction folders, and registry entries on uninstall.
 
 ---
@@ -81,8 +81,8 @@ Evaluated on held-out test splits to compare cross-source generalization (`v1` v
 | **Original single-source `test`** (`672` imgs) | `v2` | 58.6% | 46.8% | 54.0% | 28.8% |
 
 - **ONNX Contract:** `models/jexai_yolo11s.onnx` (`36.14 MB` / 37,894,948 bytes, opset 17, static shapes); input `images` `[1, 3, 640, 640]` (`float32`), output `output0` `[1, 9, 8400]` (`4` box coordinates + `5` class probabilities).
-- **Inference Thresholds:** The C# core (`AircraftDefectScanner`, `YoloPostProcessor`) and `TiledScanOptions` default to **`conf = 0.298`** (from the `v2` `BoxF1_curve` peak) and **`iou = 0.45`**; `ml/reference_samples/python_reference.json` is generated with `conf = 0.298` and `iou = 0.45`.
-- **Python–C# Parity Check (5 Test Images):** Across 5 held-out test images (`conf = 0.298`, `iou = 0.45`), Python ONNX produced **12** detections and the C# pipeline produced **15** detections (**12/12** Python detections matched, maximum coordinate difference **`2.75 px`**, maximum confidence difference **`0.0341`**). Three extra borderline `crack` detections (`0.3033`–`0.3168`) appeared in C# due to minor resampling differences (`ImageSharp` default bicubic vs. Ultralytics bilinear).
+- **Inference Thresholds:** The C# core (`AircraftDefectScanner`, `YoloPostProcessor`) and `TiledScanOptions` default to **`conf = 0.35`** and **`iou = 0.45`**; `ml/reference_samples/python_reference.json` is generated with `conf = 0.35` and `iou = 0.45`. While the `v2` validation `BoxF1_curve` peaks at `0.298` (`0.55 @ 0.298`), `conf = 0.35` sits on the flat `v2` F1 plateau (`F1 ≈ 0.55`) while raising validation precision (`~61% -> ~65%`, `missing-head` `~54% -> ~60%`) to suppress `0.30–0.35` false positives.
+- **Python–C# Parity Check (5 Test Images):** Across 5 held-out test images (`conf = 0.35`, `iou = 0.45`), Python ONNX produced **10** detections and the C# pipeline produced **9** detections (**9/10** Python detections matched, maximum coordinate difference **`2.75 px`**, maximum confidence difference **`0.0341`**). One borderline Python `crack` detection (`0.3540` confidence in `orig_100_4_JPG_jpg.rf.1d9ef5bd80460f84fd52980b854c521c.jpg`) shifts slightly below `0.35` due to minor resampling differences (`ImageSharp` default bicubic vs. Ultralytics bilinear), with **0** extra C# detections.
 
 ---
 
@@ -90,10 +90,10 @@ Evaluated on held-out test splits to compare cross-source generalization (`v1` v
 
 - **Class imbalance (~12×):** `crack` (6,619) and `dent` (6,183) have roughly 12× more training instances than `scratch` (552; 82 in `test`), which limits recall and `AP@50` (`29.2%`) on underrepresented scratch defects.
 - **Limited negative (defect-free) coverage (`159` images, ~1.3%):** While the merged dataset introduces 159 empty negative samples, defect-free imagery remains a small fraction of the corpus, leaving some false-positive sensitivity on intact surface shadows, rivets, and panel seams.
-- **Fixed confidence threshold (`conf = 0.298`) & domain shift:** No confidence slider is provided in the UI (`conf = 0.298` is fixed); real-world images captured under lighting or surface conditions outside the dataset distribution may drop below `0.298`.
+- **Fixed confidence threshold (`conf = 0.35`) & domain shift:** No confidence slider is provided in the UI (`conf = 0.35` is fixed); real-world images captured under lighting or surface conditions outside the dataset distribution may drop below `0.35`.
 - **Preprocessing resampling variance:** `YoloPreProcessor` uses ImageSharp's default bicubic resampler, which can introduce small confidence score deviations compared to Python Ultralytics bilinear preprocessing.
 - **Missing export formats & automated test suite:** JSON and CSV report export and an automated unit test suite (`xUnit`/`NUnit`) remain unimplemented; only annotated image export and PDF inspection reports are currently supported.
-- **Distribution size & unsigned binaries:** Self-contained single-file executables bundle the .NET 10 runtime, native ONNX Runtime binaries, and the ONNX model (`107.06 MB` portable, `169.03 MB` setup) and are not Authenticode-signed, which may trigger Windows SmartScreen warnings.
+- **Distribution size & unsigned binaries:** Self-contained single-file executables bundle the .NET 10 runtime, native ONNX Runtime binaries, and the ONNX model (`107.07 MB` portable, `169.03 MB` setup) and are not Authenticode-signed, which may trigger Windows SmartScreen warnings.
 - **Academic scope:** Developed strictly as a school engineering project and is not affiliated with any commercial entity; not validated or certified for real aviation maintenance or airworthiness decisions.
 
 ---
@@ -130,7 +130,8 @@ JexAi/
 │       │   ├── BatchScanProgress.cs    # Incremental batch progress reporting record
 │       │   ├── TiledScanOptions.cs     # SAHI tiling, overlap, and threshold options
 │       │   └── TiledScanResult.cs      # Tiled scan summary and pass-count record
-│       ├── Reporting/                  # Engineering PDF generation and font resolution
+│       ├── Reporting/                  # Annotated rendering, PDF generation, and font resolution
+│       │   ├── AnnotatedImageRenderer.cs # 2D non-overlapping, edge-clamped labels (PDF & Save Annotated)
 │       │   ├── PdfReportGenerator.cs   # A4 engineering PDF reports (PDFsharp 6.1.1)
 │       │   └── WindowsSystemFontResolver.cs # Windows system font resolver for PDFsharp
 │       ├── Services/                   # SAHI tiled scanning and batch inspection services
@@ -181,8 +182,8 @@ dotnet publish src/JexAi.App/JexAi.App.csproj -c Release -r win-x64 --self-conta
 
 ### GitHub Releases Artifacts
 
-- **`JexAi.exe` (`107.06 MB`):** Standalone portable single-file executable embedding `jexai_yolo11s.onnx` and all .NET/ONNX Runtime dependencies (`FileVersion 2.1.0.0`).
-- **`JexAi-Setup.exe` (`169.03 MB`):** Zero-admin Windows installer (`FileVersion 2.1.0.0`) placing the app in `%LocalAppData%\Programs\JexAi` and automatically registering Start Menu (`JexAi` and `Uninstall JexAi`), `HKCU\...\App Paths\JexAi.exe`, Windows Search (`SHChangeNotify`), and an optional Desktop shortcut. Uninstalling via Start Menu, Windows Settings → Apps (`JexAi.exe --uninstall`), or `JexAi-Setup.exe` removes `%LocalAppData%\Programs\JexAi`, `%LocalAppData%\JexAi`, `%TEMP%\.net\JexAi`, `%TEMP%\.net\JexAi-Setup`, shortcuts, and the HKCU registry entries without leaving leftovers.
+- **`JexAi.exe` (`107.07 MB`):** Standalone portable single-file executable embedding `jexai_yolo11s.onnx` and all .NET/ONNX Runtime dependencies (`FileVersion 2.1.1.0`).
+- **`JexAi-Setup.exe` (`169.03 MB`):** Zero-admin Windows installer (`FileVersion 2.1.1.0`) placing the app in `%LocalAppData%\Programs\JexAi` and automatically registering Start Menu (`JexAi` and `Uninstall JexAi`), `HKCU\...\App Paths\JexAi.exe`, Windows Search (`SHChangeNotify`), and an optional Desktop shortcut. Uninstalling via Start Menu, Windows Settings → Apps (`JexAi.exe --uninstall`), or `JexAi-Setup.exe` removes `%LocalAppData%\Programs\JexAi`, `%LocalAppData%\JexAi`, `%TEMP%\.net\JexAi`, `%TEMP%\.net\JexAi-Setup`, shortcuts, and the HKCU registry entries without leaving leftovers.
 
 ---
 

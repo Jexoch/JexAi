@@ -25,7 +25,7 @@ public class AircraftDefectScanner : IDisposable
         _session = new InferenceSession(_modelPath);
     }
 
-    public DefectSummary Detect(Image<Rgb24> image, float confidenceThreshold = 0.298f, float iouThreshold = 0.45f)
+    public DefectSummary Detect(Image<Rgb24> image, float confidenceThreshold = 0.35f, float iouThreshold = 0.45f)
     {
         var sw = Stopwatch.StartNew();
         var prep = _preProcessor.Process(image);
@@ -38,7 +38,7 @@ public class AircraftDefectScanner : IDisposable
         sw.Stop();
         return DefectSummary.Create(detections, sw.ElapsedMilliseconds);
     }
-    public DefectSummary Detect(string imagePath, float confidenceThreshold = 0.298f, float iouThreshold = 0.45f)
+    public DefectSummary Detect(string imagePath, float confidenceThreshold = 0.35f, float iouThreshold = 0.45f)
     {
         using var image = Image.Load<Rgb24>(imagePath);
         return Detect(image, confidenceThreshold, iouThreshold);

@@ -45,7 +45,7 @@ def main():
     ref_images_dir = ref_dir / "images"
     ref_images_dir.mkdir(parents=True, exist_ok=True)
 
-    conf_threshold = 0.298
+    conf_threshold = 0.35
     iou_threshold = 0.45
     onnx_model = YOLO(str(target_onnx), task="detect")
     class_names = pt_model.names

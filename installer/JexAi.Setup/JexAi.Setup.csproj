@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>..\..\src\JexAi.App\Assets\jexai.ico</ApplicationIcon>
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <Product>JexAi Setup</Product>
     <Company>JexAi</Company>
     <Description>Installer for JexAi Aircraft Surface Defect Detection System</Description>

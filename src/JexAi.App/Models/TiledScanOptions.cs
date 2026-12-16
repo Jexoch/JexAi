@@ -5,6 +5,6 @@ public sealed record TiledScanOptions(
     float OverlapRatio = 0.20f,
     int MinDimensionForTiling = 960,
     bool IncludeFullImagePass = true,
-    float ConfidenceThreshold = 0.298f,
+    float ConfidenceThreshold = 0.35f,
     float IouThreshold = 0.45f,
     float ContainmentThreshold = 0.80f);

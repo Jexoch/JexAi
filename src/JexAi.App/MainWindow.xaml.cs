@@ -11,7 +11,6 @@ using JexAi.App.Reporting;
 using JexAi.App.Services;
 using JexAi.Core.Inference;
 using JexAi.Core.Models;
-using JexAi.Core.Rendering;
 using Microsoft.Win32;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -63,7 +62,7 @@ public partial class MainWindow : Window
         return cachedModelPath;
     }
 
-    private readonly DefectAnnotator _annotator = new();
+    private readonly AnnotatedImageRenderer _annotator = new();
     private readonly BatchInspectionService _batchService = new();
     private readonly PdfReportGenerator _pdfGenerator = new();
     private readonly List<OverlayBoxVisual> _overlayBoxes = [];

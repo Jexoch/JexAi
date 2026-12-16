@@ -2,7 +2,6 @@ using System.Globalization;
 using System.IO;
 using JexAi.App.Models;
 using JexAi.Core.Models;
-using JexAi.Core.Rendering;
 using PdfSharp;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
@@ -23,7 +22,7 @@ public sealed class PdfReportGenerator
     private const int MaxEmbeddedImageWidthPx = 1400;
     private const int JpegQuality = 88;
     private const string AcademicDisclaimer =
-        "Academic engineering inspection report (JexAi v2.1.0). Automated detections are advisory and require certified visual verification.";
+        "Academic engineering inspection report (JexAi v2.1.1). Automated detections are advisory and require certified visual verification.";
 
     private static readonly object FontResolverLock = new();
 
@@ -38,7 +37,7 @@ public sealed class PdfReportGenerator
     private static readonly XColor ColorPass = XColor.FromArgb(0x15, 0x80, 0x3D);
     private static readonly XColor ColorPassTint = XColor.FromArgb(0xF0, 0xFD, 0xF4);
 
-    private readonly DefectAnnotator _annotator = new();
+    private readonly AnnotatedImageRenderer _annotator = new();
 
     public PdfReportGenerator()
     {
@@ -68,7 +67,7 @@ public sealed class PdfReportGenerator
         {
             using var document = new PdfDocument();
             document.Info.Title = $"JexAi Inspection Report — {Path.GetFileName(imagePath)}";
-            document.Info.Creator = "JexAi v2.1.0";
+            document.Info.Creator = "JexAi v2.1.1";
 
             RenderSingleImagePages(
                 document,
@@ -77,7 +76,7 @@ public sealed class PdfReportGenerator
                 summary,
                 deepScanUsed,
                 tileCount,
-                headerTitle: "JexAi v2.1.0 — Aircraft Surface Inspection Report",
+                headerTitle: "JexAi v2.1.1 — Aircraft Surface Inspection Report",
                 streamsToDispose,
                 imagesToDispose);
 
@@ -108,7 +107,7 @@ public sealed class PdfReportGenerator
         {
             using var document = new PdfDocument();
             document.Info.Title = $"JexAi Batch Inspection Report — {Path.GetFileName(batchReport.FolderPath)}";
-            document.Info.Creator = "JexAi v2.1.0";
+            document.Info.Creator = "JexAi v2.1.1";
 
             RenderBatchExecutiveSummaryPages(document, batchReport);
 
@@ -133,7 +132,7 @@ public sealed class PdfReportGenerator
                         item.Summary,
                         item.UsedTiling,
                         item.TileCount,
-                        headerTitle: "JexAi v2.1.0 — Batch Image Inspection Detail",
+                        headerTitle: "JexAi v2.1.1 — Batch Image Inspection Detail",
                         streamsToDispose,
                         imagesToDispose);
                 }
@@ -190,7 +189,7 @@ public sealed class PdfReportGenerator
                     ("Resolution", $"{sourceImage.Width} × {sourceImage.Height} px"),
                     ("Timestamp", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
                     ("Scan Mode", scanModeText),
-                    ("Thresholds", "conf 0.298 / iou 0.45"),
+                    ("Thresholds", "conf 0.35 / iou 0.45"),
                     ("Source Path", imagePath)
                 });
             y += 12;
@@ -221,7 +220,7 @@ public sealed class PdfReportGenerator
                     y = DrawContinuationHeader(gfx, page.Width.Point, headerTitle, fileName);
                 }
 
-                DrawEmptyNoticeBox(gfx, PageMargin, y, contentWidth, "No surface defects detected above confidence threshold (0.298).");
+                DrawEmptyNoticeBox(gfx, PageMargin, y, contentWidth, "No surface defects detected above confidence threshold (0.35).");
             }
             else
             {
@@ -250,7 +249,7 @@ public sealed class PdfReportGenerator
         XGraphics gfx = XGraphics.FromPdfPage(page);
         double contentWidth = page.Width.Point - (2 * PageMargin);
         double maxY = page.Height.Point - PageMargin - FooterHeight;
-        const string headerTitle = "JexAi v2.1.0 — Batch Inspection Summary";
+        const string headerTitle = "JexAi v2.1.1 — Batch Inspection Summary";
         string timestampText = report.GeneratedAtLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
         try
@@ -279,7 +278,7 @@ public sealed class PdfReportGenerator
                     ("Generated", timestampText),
                     ("Scan Mode", modeText),
                     ("Elapsed Time", elapsedText),
-                    ("Thresholds", "conf 0.298 / iou 0.45"),
+                    ("Thresholds", "conf 0.35 / iou 0.45"),
                     ("Errors", report.ErrorCount.ToString(CultureInfo.InvariantCulture))
                 });
             y += 12;
@@ -323,7 +322,7 @@ public sealed class PdfReportGenerator
         double y = DrawHeaderBar(
             gfx,
             page.Width.Point,
-            "JexAi v2.1.0 — Batch Image Inspection Detail",
+            "JexAi v2.1.1 — Batch Image Inspection Detail",
             DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
         y += 14;
 
@@ -383,18 +382,21 @@ public sealed class PdfReportGenerator
         var titleFont = new XFont("Segoe UI", 13, XFontStyleEx.Bold);
         var subFont = new XFont("Consolas", 8.5, XFontStyleEx.Regular);
 
+        string truncatedTitle = TruncateToWidth(gfx, title, titleFont, pageWidth - (2 * PageMargin) - 134);
+        string truncatedSubtitle = TruncateToWidth(gfx, rightSubtitle, subFont, 126);
+
         gfx.DrawString(
-            title,
+            truncatedTitle,
             titleFont,
             XBrushes.White,
-            new PdfXRect(PageMargin, 0, pageWidth - (2 * PageMargin) - 130, HeaderBarHeight),
+            new PdfXRect(PageMargin, 0, pageWidth - (2 * PageMargin) - 134, HeaderBarHeight),
             XStringFormats.CenterLeft);
 
         gfx.DrawString(
-            rightSubtitle,
+            truncatedSubtitle,
             subFont,
             new XSolidBrush(XColor.FromArgb(0xD4, 0xD4, 0xD8)),
-            new PdfXRect(pageWidth - PageMargin - 130, 0, 130, HeaderBarHeight),
+            new PdfXRect(pageWidth - PageMargin - 126, 0, 126, HeaderBarHeight),
             XStringFormats.CenterRight);
 
         return HeaderBarHeight;
