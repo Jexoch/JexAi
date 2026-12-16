@@ -13,7 +13,7 @@ namespace JexAi.Setup;
 public partial class MainWindow : Window
 {
     private const string AppName = "JexAi";
-    private const string AppVersion = "2.0.0";
+    private const string AppVersion = "2.1.0";
     private const string ExeName = "JexAi.exe";
     private const string AppDescription = "JexAi - Aircraft Surface Defect Detection";
     private const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\JexAi";

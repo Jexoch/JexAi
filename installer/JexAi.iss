@@ -1,6 +1,6 @@
 ; Optional Inno Setup script for JexAi (if using Inno Setup 6 instead of JexAi.Setup)
 #define MyAppName "JexAi"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "JexAi"
 #define MyAppExeName "JexAi.exe"
 

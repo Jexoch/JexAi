@@ -7,7 +7,7 @@ from ultralytics import YOLO
 
 def main():
     project_root = Path(__file__).resolve().parent.parent
-    best_pt = project_root / "runs" / "refined_yolo11s" / "weights" / "best.pt"
+    best_pt = project_root / "runs" / "detect" / "jexai_yolo11s_v2" / "weights" / "best.pt"
     models_dir = project_root / "models"
     target_onnx = models_dir / "jexai_yolo11s.onnx"
 
@@ -40,12 +40,12 @@ def main():
     print(f"Output -> name='{output_meta.name}', shape={output_meta.shape}, type={output_meta.type}")
 
     # 3. Run ONNX predictions on 5 test images and save reference JSON for C# parity check
-    test_images_dir = project_root / "datasets" / "aircraft_defect_yolo" / "test" / "images"
+    test_images_dir = project_root / "datasets" / "aircraft_defect_v2_merged" / "test" / "images"
     ref_dir = project_root / "ml" / "reference_samples"
     ref_images_dir = ref_dir / "images"
     ref_images_dir.mkdir(parents=True, exist_ok=True)
 
-    conf_threshold = 0.35
+    conf_threshold = 0.298
     iou_threshold = 0.45
     onnx_model = YOLO(str(target_onnx), task="detect")
     class_names = pt_model.names

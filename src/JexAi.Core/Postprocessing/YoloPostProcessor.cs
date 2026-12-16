@@ -12,7 +12,7 @@ public class YoloPostProcessor
 {
     private static readonly string[] ClassNames = ["crack", "dent", "missing-head", "paint-off", "scratch"];
 
-    public List<DetectionResult> ParseCandidates(Tensor<float> output, PreprocessResult prep, float confidenceThreshold = 0.344f)
+    public List<DetectionResult> ParseCandidates(Tensor<float> output, PreprocessResult prep, float confidenceThreshold = 0.298f)
     {
         var results = new List<DetectionResult>();
         int numDetections = output.Dimensions[2];
@@ -92,7 +92,7 @@ public class YoloPostProcessor
         return kept;
     }
 
-    public List<DetectionResult> Process(Tensor<float> output, PreprocessResult prep, float confidenceThreshold = 0.344f, float iouThreshold = 0.45f)
+    public List<DetectionResult> Process(Tensor<float> output, PreprocessResult prep, float confidenceThreshold = 0.298f, float iouThreshold = 0.45f)
     {
         var candidates = ParseCandidates(output, prep, confidenceThreshold);
         var finalResults = ApplyNms(candidates, iouThreshold);

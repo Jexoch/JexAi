@@ -57,7 +57,7 @@
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="Version 2.0.0  ·  Aircraft Surface Defect Inspection"
+                        <TextBlock Text="Version 2.1.0  ·  Aircraft Surface Defect Inspection"
                                    FontSize="12"
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    Margin="0,2,0,0" />

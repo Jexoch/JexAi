@@ -23,7 +23,7 @@ public sealed class PdfReportGenerator
     private const int MaxEmbeddedImageWidthPx = 1400;
     private const int JpegQuality = 88;
     private const string AcademicDisclaimer =
-        "Academic engineering inspection report (JexAi v2.0.0). Automated detections are advisory and require certified visual verification.";
+        "Academic engineering inspection report (JexAi v2.1.0). Automated detections are advisory and require certified visual verification.";
 
     private static readonly object FontResolverLock = new();
 
@@ -68,7 +68,7 @@ public sealed class PdfReportGenerator
         {
             using var document = new PdfDocument();
             document.Info.Title = $"JexAi Inspection Report — {Path.GetFileName(imagePath)}";
-            document.Info.Creator = "JexAi v2.0.0";
+            document.Info.Creator = "JexAi v2.1.0";
 
             RenderSingleImagePages(
                 document,
@@ -77,7 +77,7 @@ public sealed class PdfReportGenerator
                 summary,
                 deepScanUsed,
                 tileCount,
-                headerTitle: "JexAi v2.0.0 — Aircraft Surface Inspection Report",
+                headerTitle: "JexAi v2.1.0 — Aircraft Surface Inspection Report",
                 streamsToDispose,
                 imagesToDispose);
 
@@ -108,7 +108,7 @@ public sealed class PdfReportGenerator
         {
             using var document = new PdfDocument();
             document.Info.Title = $"JexAi Batch Inspection Report — {Path.GetFileName(batchReport.FolderPath)}";
-            document.Info.Creator = "JexAi v2.0.0";
+            document.Info.Creator = "JexAi v2.1.0";
 
             RenderBatchExecutiveSummaryPages(document, batchReport);
 
@@ -133,7 +133,7 @@ public sealed class PdfReportGenerator
                         item.Summary,
                         item.UsedTiling,
                         item.TileCount,
-                        headerTitle: "JexAi v2.0.0 — Batch Image Inspection Detail",
+                        headerTitle: "JexAi v2.1.0 — Batch Image Inspection Detail",
                         streamsToDispose,
                         imagesToDispose);
                 }
@@ -190,7 +190,7 @@ public sealed class PdfReportGenerator
                     ("Resolution", $"{sourceImage.Width} × {sourceImage.Height} px"),
                     ("Timestamp", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
                     ("Scan Mode", scanModeText),
-                    ("Thresholds", "conf 0.344 / iou 0.45"),
+                    ("Thresholds", "conf 0.298 / iou 0.45"),
                     ("Source Path", imagePath)
                 });
             y += 12;
@@ -221,7 +221,7 @@ public sealed class PdfReportGenerator
                     y = DrawContinuationHeader(gfx, page.Width.Point, headerTitle, fileName);
                 }
 
-                DrawEmptyNoticeBox(gfx, PageMargin, y, contentWidth, "No surface defects detected above confidence threshold (0.344).");
+                DrawEmptyNoticeBox(gfx, PageMargin, y, contentWidth, "No surface defects detected above confidence threshold (0.298).");
             }
             else
             {
@@ -250,7 +250,7 @@ public sealed class PdfReportGenerator
         XGraphics gfx = XGraphics.FromPdfPage(page);
         double contentWidth = page.Width.Point - (2 * PageMargin);
         double maxY = page.Height.Point - PageMargin - FooterHeight;
-        const string headerTitle = "JexAi v2.0.0 — Batch Inspection Summary";
+        const string headerTitle = "JexAi v2.1.0 — Batch Inspection Summary";
         string timestampText = report.GeneratedAtLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
         try
@@ -279,7 +279,7 @@ public sealed class PdfReportGenerator
                     ("Generated", timestampText),
                     ("Scan Mode", modeText),
                     ("Elapsed Time", elapsedText),
-                    ("Thresholds", "conf 0.344 / iou 0.45"),
+                    ("Thresholds", "conf 0.298 / iou 0.45"),
                     ("Errors", report.ErrorCount.ToString(CultureInfo.InvariantCulture))
                 });
             y += 12;
@@ -323,7 +323,7 @@ public sealed class PdfReportGenerator
         double y = DrawHeaderBar(
             gfx,
             page.Width.Point,
-            "JexAi v2.0.0 — Batch Image Inspection Detail",
+            "JexAi v2.1.0 — Batch Image Inspection Detail",
             DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
         y += 14;
 
@@ -534,7 +534,13 @@ public sealed class PdfReportGenerator
         gfx.DrawRectangle(new XPen(ColorBorder, 0.75), new XSolidBrush(backgroundColor), new PdfXRect(x, y, width, height));
 
         var labelFont = new XFont("Segoe UI", 7.5, XFontStyleEx.Bold);
-        var valueFont = new XFont("Segoe UI", 12.5, XFontStyleEx.Bold);
+        double valueFontSize = value.Length > 10 ? 10.0 : 12.5;
+        var valueFont = new XFont("Segoe UI", valueFontSize, XFontStyleEx.Bold);
+        while (valueFontSize > 7.5 && gfx.MeasureString(value, valueFont).Width > width - 20)
+        {
+            valueFontSize -= 0.5;
+            valueFont = new XFont("Segoe UI", valueFontSize, XFontStyleEx.Bold);
+        }
 
         gfx.DrawString(
             label,
